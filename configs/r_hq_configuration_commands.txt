@@ -1,0 +1,61 @@
+enable
+configure terminal
+hostname R-HQ
+
+! --- Interfaces ---
+interface GigabitEthernet0/0
+ description WAN to R-ISP
+ ip address 203.0.113.2 255.255.255.252
+ ip nat outside
+ crypto map VPN-MAP
+ no shutdown
+exit
+
+interface GigabitEthernet0/1
+ description LAN HQ
+ ip address 192.168.10.1 255.255.255.0
+ ip nat inside
+ no shutdown
+exit
+
+! --- DHCP ---
+ip dhcp excluded-address 192.168.10.1 192.168.10.9
+ip dhcp pool LAN-HQ
+ network 192.168.10.0 255.255.255.0
+ default-router 192.168.10.1
+exit
+
+! --- Routing ---
+ip route 0.0.0.0 0.0.0.0 203.0.113.1
+
+! --- ACLs ---
+ip access-list extended NAT-EXEMPT
+ deny ip 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255
+ permit ip 192.168.10.0 0.0.0.255 any
+exit
+
+ip access-list extended VPN-TRAFFIC
+ permit ip 192.168.10.0 0.0.0.255 192.168.20.0 0.0.0.255
+exit
+
+! --- NAT ---
+ip nat inside source list NAT-EXEMPT interface GigabitEthernet0/0 overload
+
+! --- IPsec VPN ---
+crypto isakmp policy 10
+ encr aes
+ authentication pre-share
+ group 2
+exit
+
+crypto isakmp key WmsVpnKey2026 address 198.51.100.2
+crypto ipsec transform-set TS-AES esp-aes esp-sha-hmac
+
+crypto map VPN-MAP 10 ipsec-isakmp
+ set peer 198.51.100.2
+ set transform-set TS-AES
+ match address VPN-TRAFFIC
+exit
+
+end
+write memory
